@@ -2,6 +2,14 @@
 # Plan library, the --plan gate, repo bootstrap flags and the --merge review gate.
 # A stub engine stands in for every real one; nothing touches the network.
 set -euo pipefail
+
+test_sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum
+  else
+    shasum -a 256
+  fi
+}
 unset HC_TERMINAL_ID SQUAD_DEVKIT_WORKSPACE SQUAD_WORKTREE_WORKSPACE SQUAD_MANAGER_ID SQUAD_DEVKIT_YOLO \
   SQUAD_WORKER_REQUIRE_PLAN
 unset TMUX TMUX_PANE SQUAD_DEVKIT_GHOSTTY_TERMINAL HERDR_PANE_ID HERDR_ENV HERDR_SOCKET_PATH \
@@ -293,7 +301,7 @@ grep -qx "plan=$tmp/ws/.squad/plans/ok.md" "$status_file" || fail "plan= missing
 snapshot="$(sed -n 's/^plan_snapshot=//p' "$status_file")"
 hash="$(sed -n 's/^plan_sha256=//p' "$status_file")"
 cmp "$snapshot" .squad/plans/ok.md || fail "snapshot differs"
-[[ "$hash" == "$(shasum -a 256 "$snapshot" | awk '{print $1}')" ]] || fail "snapshot hash"
+[[ "$hash" == "$(test_sha256 <"$snapshot" | awk '{print $1}')" ]] || fail "snapshot hash"
 
 ! grep -q '^plan_override=.' "$status_file" || fail "unexpected override"
 grep -q "^Plan: $tmp/ws/.squad/plans/ok.md\$" "$tmp/out" || fail "report header"

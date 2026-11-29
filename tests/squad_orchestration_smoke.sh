@@ -1,5 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
+
+test_sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum
+  else
+    shasum -a 256
+  fi
+}
 export TZ=UTC
 
 if [[ -z "${TEST_SIGHUP_RESET:-}" ]] && command -v perl >/dev/null 2>&1; then
@@ -91,7 +99,7 @@ EOF
   W_ASKING[0]=0; W_VERIFY[0]=timeout; worker_next_action 0; [[ "$REPLY" == fix ]]
   W_VERIFY[0]=''; W_STATE[0]=lost; worker_next_action 0; [[ "$REPLY" == resume ]]
   W_STATE[0]=running; worker_next_action 0; [[ "$REPLY" == wait ]]
-  W_STATE[0]=completed; W_MERGE_STATE[0]=merged; worker_next_action 0; [[ "$REPLY" == done ]]
+  W_STATE[0]=completed; W_MERGE_STATE[0]=merged; worker_next_action 0; [[ "$REPLY" == 'done' ]]
   W_REPORT[0]="$tmp/missing"; load_report_facts 0; [[ -z "$REPLY_CHANGED$REPLY_NOTES" ]]
   parse_plan_tasks "$tmp/mission-plan.md"
   [[ "${T_ID[*]}" == 'a b c' && "${T_DEPS[*]}" == ' a a' ]]
@@ -120,7 +128,7 @@ EOF
   [[ "$mission" == *'b ● running ◀─ a'* && "$mission" == *'other: scout ✓merged'* ]]
   [[ "$mission" == *'tasks 1 running / 1 done of 3'* && "$mission" != *'a ✓merged ─▶'* ]]
   W_LOOP_MAX[0]=''; W_LOOP_ITER[0]=0; W_GATES[0]=''
-  H_TYPE=(done failed stopped brief QUESTION); H_BODY=('completed task 67130000-0000-0000-0000-000000000000 Report: /Users/private/report verify pass' 'failed task /tmp/report' 'stopped task' 'Build UI /Users/private/file' 'question /tmp/private 67130000-0000-0000-0000-000000000000')
+  H_TYPE=('done' failed stopped brief QUESTION); H_BODY=('completed task 67130000-0000-0000-0000-000000000000 Report: /Users/private/report verify pass' 'failed task /tmp/report' 'stopped task' 'Build UI /Users/private/file' 'question /tmp/private 67130000-0000-0000-0000-000000000000')
   H_TS=(x x x x x); H_FROM=(a a a a a); H_TO=(manager manager manager manager manager)
   build_g2_frame 240 80 ""; mission="${FRAME_TPL[0]}"
   [[ "$mission" != *'loop 0/0'* && "$mission" != *'gates none'* && "$mission" != *'\,'* ]]
@@ -134,7 +142,7 @@ EOF
   build_g2_frame 240 80 ""
   [[ "${FRAME_TPL[0]}" == *'c ○ blocked by b'* ]]
   plan_path="${W_PLAN_PATH[0]}"
-  plan_hash="$(printf '%s' "$plan_path" | shasum -a 256)"; plan_hash="${plan_hash%% *}"
+  plan_hash="$(printf '%s' "$plan_path" | test_sha256)"; plan_hash="${plan_hash%% *}"
   mkdir -p "$WS_ROOT/.squad/run-plan/$plan_hash.lock"
   build_g2_frame 240 80 ""; [[ "${FRAME_TPL[0]}" == *'▸ run-plan'* ]]
   for size in '80 22' '40 18' '120 38'; do
@@ -142,12 +150,12 @@ EOF
     raw_rows=0
     while IFS= read -r row; do
       [[ -n "$row" ]] || continue
-      raw_rows=$(( raw_rows + 1 )); display_width "$row"; [[ "$DW" -le "$1" ]]
+      raw_rows=$(( raw_rows + 1 )); display_width "${row//@@SPIN@@/•}"; [[ "$DW" -le "$1" ]]
     done <<< "${FRAME_TPL[0]}"
     [[ "$raw_rows" -le "$2" ]] || { echo "FAIL: mission $size has $raw_rows rows" >&2; exit 1; }
     clamp_frame "${FRAME_TPL[0]}" "$1" 2147483647 0 "$2"
     [[ "$CLAMP_ROWS" -le "$2" ]]
-    while IFS= read -r row; do display_width "$row"; [[ "$DW" -le "$1" ]]; done <<< "$REPLY"
+    while IFS= read -r row; do display_width "${row//@@SPIN@@/•}"; [[ "$DW" -le "$1" ]]; done <<< "$REPLY"
   done
   build_g2_frame 80 20 ""; [[ "${FRAME_TPL[0]}" == *'Next'* ]]
 )

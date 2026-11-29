@@ -1,6 +1,24 @@
 #!/usr/bin/env bash
 # Shared functions are also used by squad-worker; sourcing never executes the CLI.
-learn_hash() { shasum -a 256 | awk '{print $1}'; }
+learn_hash() {
+  local result
+  if command -v sha256sum >/dev/null 2>&1; then
+    result="$(sha256sum)" || return 1
+  elif command -v shasum >/dev/null 2>&1; then
+    result="$(shasum -a 256)" || return 1
+  else
+    result="$(python3 -c '
+import hashlib, sys
+digest = hashlib.sha256()
+for block in iter(lambda: sys.stdin.buffer.read(65536), b""):
+    digest.update(block)
+print(digest.hexdigest())
+')" || return 1
+  fi
+  result="${result%%[[:space:]]*}"
+  [[ "$result" =~ ^[0-9a-f]{64}$ ]] || return 1
+  printf '%s\n' "$result"
+}
 learn_get() { sed -n "s/^$2=//p" "$1" 2>/dev/null | tail -n 1; }
 learn_id() { [[ "$1" =~ ^[a-z0-9][a-z0-9-]*$ ]]; }
 learn_init() {
