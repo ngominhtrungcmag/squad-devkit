@@ -902,7 +902,7 @@ if [[ "$action" == resume ]]; then
     saved_hash="$(status_get "$resume_status" plan_task_sha256)"
     current_hash=""
     if [[ -f "$saved_plan" ]]; then
-      current_hash="$(plan_task_entry "$saved_plan" "$saved_task" | shasum -a 256 | awk '{print $1}')"
+      current_hash="$(plan_task_entry "$saved_plan" "$saved_task" | squad_sha256_stdin)" || { echo "squad-worker: cannot hash plan task" >&2; exit 1; }
     fi
     if [[ -z "$saved_hash" || "$current_hash" != "$saved_hash" ]]; then
       echo "task $saved_task changed since its run; use squad-worker --run-plan $saved_plan --retry $saved_task" >&2
@@ -1840,13 +1840,9 @@ plan_note=""
 if [[ "$plan_path" != none ]]; then
   plan_snapshot="$workspace_root/$output_directory/$run_name.plan.md"
   cp -- "$plan_path" "$plan_snapshot" || { echo "squad-worker: cannot snapshot plan" >&2; exit 1; }
-  if command -v shasum >/dev/null 2>&1; then
-    plan_sha256="$(shasum -a 256 "$plan_snapshot" | awk '{print $1}')"
-  else
-    plan_sha256="$(sha256sum "$plan_snapshot" | awk '{print $1}')"
-  fi
+  plan_sha256="$(squad_sha256_file "$plan_snapshot")" || { echo "squad-worker: cannot hash plan snapshot" >&2; exit 1; }
   if [[ -n "$plan_task" ]]; then
-    plan_task_sha256="$(plan_task_entry "$plan_snapshot" "$plan_task" | shasum -a 256 | awk '{print $1}')"
+    plan_task_sha256="$(plan_task_entry "$plan_snapshot" "$plan_task" | squad_sha256_stdin)" || { echo "squad-worker: cannot hash plan task" >&2; exit 1; }
     if [[ -n "${SQUAD_RESUME_TASK_HASH:-}" && "$plan_task_sha256" != "$SQUAD_RESUME_TASK_HASH" ]]; then
       echo "task $plan_task changed since its run; use squad-worker --run-plan $plan_path --retry $plan_task" >&2
       exit 1

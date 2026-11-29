@@ -1,5 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
+
+test_sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum
+  else
+    shasum -a 256
+  fi
+}
 unset SQUAD_DEVKIT_WORKSPACE SQUAD_WORKTREE_WORKSPACE SQUAD_MANAGER_ID
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 tmp="$(mktemp -d /tmp/squad-dag.XXXXXX)"
@@ -32,7 +40,7 @@ while (( $# )); do
   shift
 done
 source "$REPO/scripts/lib/squad-plan.sh"
-hash="$(plan_task_entry "$plan" "$id" | shasum -a 256 | awk '{print $1}')"
+hash="$(plan_task_entry "$plan" "$id" | test_sha256 | awk '{print $1}')"
 echo "$id start" >>calls
 sleep "${DELAY:-0}"
 printf 'worker=%s\nplan=%s\nplan_task=%s\nplan_task_sha256=%s\nstate=%s\nverify=pass\n' "$id" "$plan" "$id" "$hash" "${RESULT:-done}" >".squad/workers/$id.status"
@@ -40,6 +48,7 @@ echo "$id end" >>calls
 WORKER
 chmod +x worker
 export REPO="$repo"
+export -f test_sha256
 worker="$tmp/worker"
 run() { squad_dag_run "$worker" "$@" >out 2>&1; }
 expect() { local wanted="$1"; shift; local rc=0; run "$@" || rc=$?; [[ "$rc" == "$wanted" ]] || { cat out; exit 1; }; }
@@ -131,7 +140,7 @@ squad_dag_run "$worker" --run-plan parallel.md --manager mgr >second 2>&1 || rc=
 grep -q 'Another runner' second
 wait "$runner" || [[ "$?" == 3 ]]
 unset DELAY
-lock=".squad/run-plan/$(printf '%s' "$tmp/parallel.md" | shasum -a 256 | awk '{print $1}').lock"
+lock=".squad/run-plan/$(printf '%s' "$tmp/parallel.md" | test_sha256 | awk '{print $1}').lock"
 mkdir "$lock"
 printf 'pid=99999999\nhost=foreign.invalid\nstarted=1\n' >"$lock/owner"
 expect 3 --run-plan parallel.md --manager mgr --dry-run
@@ -183,7 +192,7 @@ rc=0
 file="$(grep -l -x 'plan_task=integration' .squad/workers/integration-*.status | head -n 1)"
 grep -qx 'state=completed' "$file"
 grep -qx 'plan_task=integration' "$file"
-hash="$(plan_task_entry "$PWD/plan.md" integration | shasum -a 256 | awk '{print $1}')"
+hash="$(plan_task_entry "$PWD/plan.md" integration | test_sha256 | awk '{print $1}')"
 grep -qx "plan_task_sha256=$hash" "$file"
 for id in integration integration-two integration-three; do
   grep -qx 'state=completed' .squad/workers/$id-*.status

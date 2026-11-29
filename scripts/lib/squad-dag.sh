@@ -1,4 +1,16 @@
 #!/usr/bin/env bash
+squad_dag_sha256() {
+  if declare -F squad_sha256_stdin >/dev/null; then
+    squad_sha256_stdin
+  else
+    (
+      # shellcheck source=squad-platform.sh
+      source "${BASH_SOURCE[0]%/*}/squad-platform.sh" || return 1
+      squad_sha256_stdin
+    )
+  fi
+}
+
 # Foreground scheduler; all launches and merges use the normal worker entry point.
 squad_dag_run() (
   local launcher="$1" plan="" manager="${SQUAD_MANAGER_ID:-}" jobs=3 cap="" dry=0 merge=0
@@ -53,7 +65,7 @@ squad_dag_run() (
     dependencies[count]="$deps"
     if [[ "$entry" =~ Verify:\ \`([^\`]+)\` ]]; then verifies[count]="${BASH_REMATCH[1]}"
     elif [[ "$entry" == *"Verify:"* ]]; then echo "Task $id has invalid Verify syntax"; exit 2; fi
-    hashes[count]="$(plan_task_entry "$plan" "$id" | shasum -a 256 | awk '{print $1}')"
+    hashes[count]="$(plan_task_entry "$plan" "$id" | squad_dag_sha256)" || { echo "run-plan: cannot hash task $id" >&2; exit 1; }
     ids[count]="$id"; launched[count]=0; visited[count]=0; count=$((count+1))
   done < <(plan_section "$plan" Tasks | awk '/^- / || /^### / {sub(/^(- |### )/, ""); sub(/[ \t:(].*$/, ""); print}')
   (( count )) || { echo 'Plan has no tasks'; exit 2; }
@@ -84,7 +96,7 @@ squad_dag_run() (
   for ((i=0;i<count;i++)); do (( visited[i] )) || { echo 'Dependency cycle'; exit 2; }; done
   cap="${cap:-$count}"
   mkdir -p .squad/run-plan
-  lock=".squad/run-plan/$(printf '%s' "$plan" | shasum -a 256 | awk '{print $1}').lock"
+  lock=".squad/run-plan/$(printf '%s' "$plan" | squad_dag_sha256).lock" || { echo "run-plan: cannot hash plan path" >&2; exit 1; }
   host="$(hostname -s 2>/dev/null || uname -n)"
   if ! mkdir "$lock" 2>/dev/null; then
     owner="$lock/owner"; pid="$(status_get "$owner" pid)"; started="$(status_get "$owner" started)"

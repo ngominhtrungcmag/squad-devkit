@@ -69,8 +69,8 @@ payload="$(tail -n 1 "$TEST_ARGS")"
 [[ "$(sed -n '1p' "$TEST_ARGS")" == -g && "$(sed -n '2p' "$TEST_ARGS")" == -a && "$(sed -n '3p' "$TEST_ARGS")" == "$app" ]] || fail
 [[ -f "$payload" ]] || fail
 if (( posix_modes )); then
-  [[ "$(stat -f '%Lp' "$payload" 2>/dev/null || stat -c '%a' "$payload")" == 600 ]] || fail
-  [[ "$(stat -f '%Lp' "$(dirname "$payload")" 2>/dev/null || stat -c '%a' "$(dirname "$payload")")" == 700 ]] || fail
+  [[ "$(stat -c '%a' "$payload" 2>/dev/null || stat -f '%Lp' "$payload")" == 600 ]] || fail
+  [[ "$(stat -c '%a' "$(dirname "$payload")" 2>/dev/null || stat -f '%Lp' "$(dirname "$payload")")" == 700 ]] || fail
 fi
 MSYS2_ARG_CONV_EXCL='*' "$test_python" - "$(<"$payload")" "$tmp" <<'PYTEST'
 import json,sys

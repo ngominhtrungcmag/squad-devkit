@@ -89,6 +89,8 @@ else
 fi
 printf '#!/bin/bash\nexec %q "$@"\n' "$python_path" >"$tmp/hash/python3"
 chmod +x "$tmp/hash/"*
+source "$root/scripts/squad-learn.sh"
+source "$root/scripts/lib/squad-dag.sh"
 for backend in sha256sum python3; do
   [[ "$backend" != python3 ]] || rm "$tmp/hash/sha256sum"
   (
@@ -97,7 +99,14 @@ for backend in sha256sum python3; do
     [[ "$(squad_sha256_stdin </dev/null)" == "$empty_digest" ]] || fail
     [[ "$(printf abc | squad_sha256_stdin)" == "$digest" ]] || fail
     [[ "$(squad_sha256_file "$tmp/file ; with spaces")" == "$digest" ]] || fail
-  )
+    [[ "$(printf abc | squad_dag_sha256)" == "$digest" ]] || fail
+    (
+      unset -f squad_sha256_stdin
+      [[ "$(printf abc | learn_hash)" == "$digest" ]] || fail
+      [[ "$(printf abc | squad_dag_sha256)" == "$digest" ]] || fail
+    )
+  ) 2>"$tmp/hash-errors" || { cat "$tmp/hash-errors" >&2; fail; }
+  [[ ! -s "$tmp/hash-errors" ]] || { cat "$tmp/hash-errors" >&2; fail; }
 done
 mtime="$(squad_file_mtime "$tmp/file ; with spaces")"
 [[ "$mtime" =~ ^[0-9]+$ ]] || fail
@@ -247,8 +256,8 @@ for ((i=0; i<100; i++)); do [[ ! -s "$tmp/child" ]] || break; sleep 0.05; done
 sleep_pid="$(cat "$tmp/child")"
 squad_pid_alive "$sleep_pid" || fail
 [[ "$(squad_pid_command "$sleep_pid")" == *sleep* ]] || fail
-children="$(squad_pid_children "$parent_pid")"
-grep -qx "$sleep_pid" <<<"$children"
+child_pids="$(squad_pid_children "$parent_pid")"
+grep -qx "$sleep_pid" <<<"$child_pids"
 (
   # Git Bash ps rejects POSIX -o fields and prints its own full-table headers.
   pgrep() { return 1; }
@@ -260,8 +269,8 @@ grep -qx "$sleep_pid" <<<"$children"
       *) return 1 ;;
     esac
   }
-  children="$(squad_pid_children "$parent_pid")"
-  grep -qx "$sleep_pid" <<<"$children"
+  child_pids="$(squad_pid_children "$parent_pid")"
+  grep -qx "$sleep_pid" <<<"$child_pids"
   if SQUAD_DEVKIT_OS_OVERRIDE=windows squad_pid_missing "$sleep_pid"; then fail; fi
   SQUAD_DEVKIT_OS_OVERRIDE=windows squad_pid_missing 99999999 || fail
   squad_kill_children "$parent_pid"
